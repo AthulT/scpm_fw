@@ -1,0 +1,42 @@
+
+name: SCPM Firmware Verification
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Clang and LLVM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm
+
+      - name: Toolchain information
+        run: |
+          clang --version
+          llvm-cov --version
+
+      - name: Clean build
+        run: make clean
+
+      - name: Build firmware
+        run: make
+
+      - name: Run demonstration
+        run: make run
+
+      - name: Regression tests
+        run: make test
+
+      - name: Sanitizer verification
+        run: make sanitize
+
+      - name: Coverage analysis
+        run: make coverage
