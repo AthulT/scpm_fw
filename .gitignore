@@ -1,0 +1,36 @@
+
+# Build artifacts
+build/
+scpm
+*.o
+*.a
+*.so
+*.elf
+*.bin
+*.map
+
+# Test executables
+/test_pll
+/test_pll_san
+/test_pll_cov
+
+# LLVM coverage artifacts
+*.profraw
+*.profdata
+coverage_html/
+
+# Crash dumps
+core
+core.*
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+
+# OS-generated files
+.DS_Store
+
+# Local configuration and credentials
+.env
+.env.*
