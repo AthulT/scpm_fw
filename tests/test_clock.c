@@ -179,7 +179,7 @@ int main(void)
     test_frequency_overflow();
     test_mux_write_failure();
 
-    printf("\nAll 8 clock test groups passed.\n");
+    printf("\nAll 9 clock test groups passed.\n");
 
     return 0;
 }

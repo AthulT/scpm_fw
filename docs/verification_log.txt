@@ -1,0 +1,586 @@
+rm -rf build
+rm -f scpm test_pll test_pll_san \
+	test_pll_cov *.o *.profraw *.profdata
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 main.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o scpm
+./scpm
+====================================
+ SCPM Firmware - System Demonstration
+====================================
+
+[1] System boot
+[PASS] Startup validation
+System state  : NORMAL
+Thermal state : NORMAL
+Frequency     : 20 MHz
+Voltage       : 800 mV
+Performance   : ALLOWED
+
+[2] Request HIGH OPP
+[IPC TX] ID=1 CMD=1 ARG=2
+[IPC RX] STATUS=0 DATA=1200000000
+[PASS] HIGH OPP accepted
+[PASS] 1200 MHz achieved
+System state  : NORMAL
+Thermal state : NORMAL
+Frequency     : 1200 MHz
+Voltage       : 1000 mV
+Performance   : ALLOWED
+
+[3] Thermal throttling
+[ENVIRONMENT] Temperature = 85000 mC
+[PASS] Automatically throttled to 800 MHz
+System state  : NORMAL
+Thermal state : THROTTLED
+Frequency     : 800 MHz
+Voltage       : 900 mV
+Performance   : ALLOWED
+
+[4] Reject excessive performance
+[IPC TX] ID=2 CMD=1 ARG=2
+[IPC RX] STATUS=8 DATA=0
+[PASS] Thermal policy rejects HIGH OPP
+
+[5] Severe thermal condition
+[ENVIRONMENT] Temperature = 95000 mC
+[PASS] Automatically throttled to 400 MHz
+System state  : NORMAL
+Thermal state : SEVERE
+Frequency     : 400 MHz
+Voltage       : 800 mV
+Performance   : ALLOWED
+
+[6] Cooling and hysteresis
+[ENVIRONMENT] Temperature = 92000 mC
+[PASS] Hysteresis preserves severe state
+[ENVIRONMENT] Temperature = 75000 mC
+[PASS] Thermal restriction removed
+[PASS] No automatic performance boost
+
+[7] Restore performance through IPC
+[IPC TX] ID=3 CMD=1 ARG=2
+[IPC RX] STATUS=0 DATA=1200000000
+[PASS] HIGH OPP restored
+System state  : NORMAL
+Thermal state : NORMAL
+Frequency     : 1200 MHz
+Voltage       : 1000 mV
+Performance   : ALLOWED
+
+[8] Pre-fault safety verification
+[PASS] No unsafe voltage-frequency states
+
+[9] Inject runtime PLL failure
+[PASS] System enters SAFE state
+[PASS] Oscillator fallback achieved
+System state  : SAFE
+Thermal state : NORMAL
+Frequency     : 20 MHz
+Voltage       : 1000 mV
+Performance   : BLOCKED
+
+[10] Verify fault latching
+[IPC TX] ID=4 CMD=1 ARG=2
+[IPC RX] STATUS=5 DATA=0
+[PASS] Performance request blocked
+
+[11] Retrieve diagnostics
+[PASS] Fault diagnostic record available
+[PASS] Correct PLL fault classification
+First fault : 2
+Fault count : 1
+PLL error   : 0x00000001
+Voltage     : 1000 mV
+[IPC TX] ID=5 CMD=7 ARG=0
+[IPC RX] STATUS=0 DATA=75000
+[PASS] IPC temperature query available
+Temperature : 75000 mC
+
+=== Hardware Event Trace ===
+SEQ    EVENT                  VALUE
+0      VOLTAGE_TARGET         1000
+1      VOLTAGE_ACTUAL         1000
+2      PLL_CONFIG             60
+3      PLL_ENABLE             1
+4      PLL_LOCK               1
+5      CLOCK_SOURCE           1
+6      FREQUENCY              1200000000
+7      TEMPERATURE            85000
+8      CLOCK_SOURCE           0
+9      FREQUENCY              20000000
+10     PLL_ENABLE             0
+11     PLL_LOCK               0
+12     PLL_CONFIG             40
+13     PLL_ENABLE             1
+14     PLL_LOCK               1
+15     CLOCK_SOURCE           1
+16     FREQUENCY              800000000
+17     VOLTAGE_TARGET         900
+18     VOLTAGE_ACTUAL         900
+19     TEMPERATURE            95000
+20     CLOCK_SOURCE           0
+21     FREQUENCY              20000000
+22     PLL_ENABLE             0
+23     PLL_LOCK               0
+24     PLL_ENABLE             1
+25     PLL_LOCK               1
+26     CLOCK_DIVIDER          2
+27     FREQUENCY              10000000
+28     CLOCK_SOURCE           1
+29     FREQUENCY              400000000
+30     VOLTAGE_TARGET         800
+31     VOLTAGE_ACTUAL         800
+32     TEMPERATURE            92000
+33     TEMPERATURE            75000
+34     VOLTAGE_TARGET         1000
+35     VOLTAGE_ACTUAL         1000
+36     CLOCK_SOURCE           0
+37     FREQUENCY              10000000
+38     PLL_ENABLE             0
+39     PLL_LOCK               0
+40     PLL_CONFIG             60
+41     PLL_ENABLE             1
+42     PLL_LOCK               1
+43     CLOCK_DIVIDER          1
+44     FREQUENCY              20000000
+45     CLOCK_SOURCE           1
+46     FREQUENCY              1200000000
+47     PLL_LOCK               0
+48     PLL_ERROR              1
+49     FREQUENCY              0
+50     CLOCK_SOURCE           0
+51     FREQUENCY              20000000
+52     PLL_ENABLE             0
+Trace entries : 53
+Overflow      : NO
+[PASS] Complete hardware event trace
+
+====================================
+ SYSTEM DEMONSTRATION PASSED
+====================================
+mkdir -p build
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_clock.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_clock
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_dvfs.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_dvfs
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_ipc.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_ipc
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_pll.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_pll
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_pmic.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_pmic
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_safety.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_safety
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_thermal.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_thermal
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 tests/test_trace.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_trace
+=== Clock Manager Verification ===
+
+[PASS] Safe boot clock
+[PASS] Frequency transitions
+[PASS] Invalid requests preserve state
+[PASS] Unavailable PLL rejected
+[PASS] PLL timeout fallback
+[PASS] Hardware fault fallback
+[PASS] Clock gate control
+[PASS] 64-bit frequency calculation
+[PASS] Clock mux write failure detection
+
+All 9 clock test groups passed.
+=== DVFS Verification Suite ===
+
+[PASS] DVFS boot state
+[PASS] Safe upward transition
+[PASS] Safe downward transition
+[PASS] All 9 OPP combinations
+[PASS] Invalid request handling
+[PASS] PMIC failure containment
+[PASS] PLL failure containment
+[PASS] Downward PMIC failure
+[PASS] Fault latching
+[PASS] Unsafe sequencing detected
+
+All 10 DVFS test groups passed.
+=== IPC Verification Suite ===
+
+[PASS] IPC performance request
+[PASS] IPC read commands
+[PASS] Protocol version validation
+[PASS] Unknown command rejection
+[PASS] Argument validation
+[PASS] Safety policy enforcement
+[PASS] IPC hardware fault propagation
+[PASS] Unavailable data handling
+[PASS] Null pointer validation
+[PASS] Byte-level serialization
+[PASS] Message boundary validation
+[PASS] Unaligned message buffers
+
+All 12 IPC test groups passed.
+=== PLL Verification Suite ===
+
+[PASS] Normal PLL initialization
+[PASS] Invalid parameter handling
+[PASS] PLL timeout and cleanup
+[PASS] Hardware fault handling
+[PASS] Register bit preservation
+[PASS] Timeout boundary handling
+
+All 6 test groups passed.
+=== PMIC Verification Suite ===
+
+[PASS] Safe boot voltage
+[PASS] Voltage increase
+[PASS] Voltage decrease
+[PASS] Invalid voltage requests
+[PASS] Voltage stabilization timeout
+[PASS] PMIC hardware fault
+[PASS] PMIC timeout boundary
+[PASS] Latched fault protection
+
+All 8 PMIC test groups passed.
+=== Safety Manager Verification ===
+
+[PASS] Safety startup verification
+[PASS] No-fault handling
+[PASS] Degraded state entry
+[PASS] Safe state entry
+[PASS] First-fault snapshot
+[PASS] Performance request blocking
+[PASS] Fault severity preservation
+[PASS] Failed fallback escalation
+[PASS] PMIC fault escalation
+[PASS] Critical temperature response
+[PASS] Runtime PLL fault detection
+[PASS] Repeated fault containment
+
+All 12 safety test groups passed.
+=== Thermal Verification Suite ===
+
+[PASS] Temperature sensor validation
+[PASS] Normal thermal operation
+[PASS] Automatic thermal throttling
+[PASS] Severe thermal throttling
+[PASS] Thermal hysteresis
+[PASS] No unintended performance boost
+[PASS] Critical thermal containment
+[PASS] Temperature sensor fault handling
+[PASS] IPC thermal policy enforcement
+[PASS] IPC temperature query
+[PASS] Thermal throttling failure containment
+
+All 11 thermal test groups passed.
+=== Event Trace Verification ===
+
+[PASS] Trace event recording
+[PASS] Trace parameter validation
+[PASS] Trace overflow containment
+[PASS] Voltage before frequency
+[PASS] Frequency before voltage
+[PASS] PLL lock before clock selection
+[PASS] Failed voltage prevents boost
+[PASS] Fault containment ordering
+
+All 8 trace test groups passed.
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_clock.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_clock_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_dvfs.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_dvfs_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_ipc.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_ipc_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_pll.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_pll_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_pmic.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_pmic_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_safety.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_safety_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_thermal.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_thermal_san
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fsanitize=address,undefined \
+	-fno-sanitize-recover=all \
+	-fno-omit-frame-pointer \
+	tests/test_trace.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_trace_san
+=== Clock Manager Verification ===
+
+[PASS] Safe boot clock
+[PASS] Frequency transitions
+[PASS] Invalid requests preserve state
+[PASS] Unavailable PLL rejected
+[PASS] PLL timeout fallback
+[PASS] Hardware fault fallback
+[PASS] Clock gate control
+[PASS] 64-bit frequency calculation
+[PASS] Clock mux write failure detection
+
+All 9 clock test groups passed.
+=== DVFS Verification Suite ===
+
+[PASS] DVFS boot state
+[PASS] Safe upward transition
+[PASS] Safe downward transition
+[PASS] All 9 OPP combinations
+[PASS] Invalid request handling
+[PASS] PMIC failure containment
+[PASS] PLL failure containment
+[PASS] Downward PMIC failure
+[PASS] Fault latching
+[PASS] Unsafe sequencing detected
+
+All 10 DVFS test groups passed.
+=== IPC Verification Suite ===
+
+[PASS] IPC performance request
+[PASS] IPC read commands
+[PASS] Protocol version validation
+[PASS] Unknown command rejection
+[PASS] Argument validation
+[PASS] Safety policy enforcement
+[PASS] IPC hardware fault propagation
+[PASS] Unavailable data handling
+[PASS] Null pointer validation
+[PASS] Byte-level serialization
+[PASS] Message boundary validation
+[PASS] Unaligned message buffers
+
+All 12 IPC test groups passed.
+=== PLL Verification Suite ===
+
+[PASS] Normal PLL initialization
+[PASS] Invalid parameter handling
+[PASS] PLL timeout and cleanup
+[PASS] Hardware fault handling
+[PASS] Register bit preservation
+[PASS] Timeout boundary handling
+
+All 6 test groups passed.
+=== PMIC Verification Suite ===
+
+[PASS] Safe boot voltage
+[PASS] Voltage increase
+[PASS] Voltage decrease
+[PASS] Invalid voltage requests
+[PASS] Voltage stabilization timeout
+[PASS] PMIC hardware fault
+[PASS] PMIC timeout boundary
+[PASS] Latched fault protection
+
+All 8 PMIC test groups passed.
+=== Safety Manager Verification ===
+
+[PASS] Safety startup verification
+[PASS] No-fault handling
+[PASS] Degraded state entry
+[PASS] Safe state entry
+[PASS] First-fault snapshot
+[PASS] Performance request blocking
+[PASS] Fault severity preservation
+[PASS] Failed fallback escalation
+[PASS] PMIC fault escalation
+[PASS] Critical temperature response
+[PASS] Runtime PLL fault detection
+[PASS] Repeated fault containment
+
+All 12 safety test groups passed.
+=== Thermal Verification Suite ===
+
+[PASS] Temperature sensor validation
+[PASS] Normal thermal operation
+[PASS] Automatic thermal throttling
+[PASS] Severe thermal throttling
+[PASS] Thermal hysteresis
+[PASS] No unintended performance boost
+[PASS] Critical thermal containment
+[PASS] Temperature sensor fault handling
+[PASS] IPC thermal policy enforcement
+[PASS] IPC temperature query
+[PASS] Thermal throttling failure containment
+
+All 11 thermal test groups passed.
+=== Event Trace Verification ===
+
+[PASS] Trace event recording
+[PASS] Trace parameter validation
+[PASS] Trace overflow containment
+[PASS] Voltage before frequency
+[PASS] Frequency before voltage
+[PASS] PLL lock before clock selection
+[PASS] Failed voltage prevents boost
+[PASS] Fault containment ordering
+
+All 8 trace test groups passed.
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_clock.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_clock_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_dvfs.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_dvfs_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_ipc.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_ipc_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_pll.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_pll_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_pmic.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_pmic_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_safety.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_safety_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_thermal.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_thermal_cov
+clang -DHOST_SIM -Iinclude -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -g -O0 \
+	-fprofile-instr-generate \
+	-fcoverage-mapping \
+	tests/test_trace.c src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c -o build/test_trace_cov
+rm -f build/*.profraw
+=== Clock Manager Verification ===
+
+[PASS] Safe boot clock
+[PASS] Frequency transitions
+[PASS] Invalid requests preserve state
+[PASS] Unavailable PLL rejected
+[PASS] PLL timeout fallback
+[PASS] Hardware fault fallback
+[PASS] Clock gate control
+[PASS] 64-bit frequency calculation
+[PASS] Clock mux write failure detection
+
+All 9 clock test groups passed.
+=== DVFS Verification Suite ===
+
+[PASS] DVFS boot state
+[PASS] Safe upward transition
+[PASS] Safe downward transition
+[PASS] All 9 OPP combinations
+[PASS] Invalid request handling
+[PASS] PMIC failure containment
+[PASS] PLL failure containment
+[PASS] Downward PMIC failure
+[PASS] Fault latching
+[PASS] Unsafe sequencing detected
+
+All 10 DVFS test groups passed.
+=== IPC Verification Suite ===
+
+[PASS] IPC performance request
+[PASS] IPC read commands
+[PASS] Protocol version validation
+[PASS] Unknown command rejection
+[PASS] Argument validation
+[PASS] Safety policy enforcement
+[PASS] IPC hardware fault propagation
+[PASS] Unavailable data handling
+[PASS] Null pointer validation
+[PASS] Byte-level serialization
+[PASS] Message boundary validation
+[PASS] Unaligned message buffers
+
+All 12 IPC test groups passed.
+=== PLL Verification Suite ===
+
+[PASS] Normal PLL initialization
+[PASS] Invalid parameter handling
+[PASS] PLL timeout and cleanup
+[PASS] Hardware fault handling
+[PASS] Register bit preservation
+[PASS] Timeout boundary handling
+
+All 6 test groups passed.
+=== PMIC Verification Suite ===
+
+[PASS] Safe boot voltage
+[PASS] Voltage increase
+[PASS] Voltage decrease
+[PASS] Invalid voltage requests
+[PASS] Voltage stabilization timeout
+[PASS] PMIC hardware fault
+[PASS] PMIC timeout boundary
+[PASS] Latched fault protection
+
+All 8 PMIC test groups passed.
+=== Safety Manager Verification ===
+
+[PASS] Safety startup verification
+[PASS] No-fault handling
+[PASS] Degraded state entry
+[PASS] Safe state entry
+[PASS] First-fault snapshot
+[PASS] Performance request blocking
+[PASS] Fault severity preservation
+[PASS] Failed fallback escalation
+[PASS] PMIC fault escalation
+[PASS] Critical temperature response
+[PASS] Runtime PLL fault detection
+[PASS] Repeated fault containment
+
+All 12 safety test groups passed.
+=== Thermal Verification Suite ===
+
+[PASS] Temperature sensor validation
+[PASS] Normal thermal operation
+[PASS] Automatic thermal throttling
+[PASS] Severe thermal throttling
+[PASS] Thermal hysteresis
+[PASS] No unintended performance boost
+[PASS] Critical thermal containment
+[PASS] Temperature sensor fault handling
+[PASS] IPC thermal policy enforcement
+[PASS] IPC temperature query
+[PASS] Thermal throttling failure containment
+
+All 11 thermal test groups passed.
+=== Event Trace Verification ===
+
+[PASS] Trace event recording
+[PASS] Trace parameter validation
+[PASS] Trace overflow containment
+[PASS] Voltage before frequency
+[PASS] Frequency before voltage
+[PASS] PLL lock before clock selection
+[PASS] Failed voltage prevents boost
+[PASS] Fault containment ordering
+
+All 8 trace test groups passed.
+llvm-profdata merge -sparse build/*.profraw \
+	-o build/coverage.profdata
+llvm-cov report build/test_clock_cov \
+	-object=build/test_dvfs_cov -object=build/test_ipc_cov -object=build/test_pll_cov -object=build/test_pmic_cov -object=build/test_safety_cov -object=build/test_thermal_cov -object=build/test_trace_cov \
+	-instr-profile=build/coverage.profdata \
+	src/clock_mgr.c src/dvfs_mgr.c src/hal.c src/ipc.c src/pll.c src/pmic.c src/safety_mgr.c src/sim_hw.c src/temp_sensor.c src/thermal_mgr.c src/trace.c
+Filename                      Regions    Missed Regions     Cover   Functions  Missed Functions  Executed       Lines      Missed Lines     Cover    Branches   Missed Branches     Cover
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+clock_mgr.c                       142                16    88.73%           5                 0   100.00%         162                36    77.78%          60                15    75.00%
+dvfs_mgr.c                         92                12    86.96%           6                 0   100.00%         129                32    75.19%          40                12    70.00%
+hal.c                               5                 0   100.00%           5                 0   100.00%          23                 0   100.00%           0                 0         -
+ipc.c                              74                 5    93.24%           6                 0   100.00%         198                14    92.93%          62                 5    91.94%
+pll.c                              35                 0   100.00%           1                 0   100.00%          36                 0   100.00%          14                 0   100.00%
+pmic.c                             41                 1    97.56%           2                 0   100.00%          40                 3    92.50%          16                 1    93.75%
+safety_mgr.c                      221                61    72.40%          11                 0   100.00%         273                99    63.74%          94                45    52.13%
+sim_hw.c                          247                26    89.47%          18                 0   100.00%         390                26    93.33%         122                18    85.25%
+temp_sensor.c                      21                 1    95.24%           1                 0   100.00%          24                 3    87.50%           8                 1    87.50%
+thermal_mgr.c                      71                 5    92.96%           6                 0   100.00%         130                13    90.00%          52                 7    86.54%
+trace.c                            29                 1    96.55%           6                 0   100.00%          60                 1    98.33%          10                 1    90.00%
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                             978               128    86.91%          67                 0   100.00%        1465               227    84.51%         478               105    78.03%
