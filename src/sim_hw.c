@@ -1,5 +1,6 @@
 #include "sim_hw.h"
 #include "soc_regs.h"
+#include "trace.h"
 
 #define SIM_PLL_LOCK_TICKS (4U)
 #define SIM_PMIC_SETTLE_TICKS (3U)
@@ -47,6 +48,28 @@ typedef struct
 
 } sim_temp_t;
 
+typedef struct
+{
+    uint32_t pll_enable;
+    uint32_t pll_lock;
+    uint32_t pll_config;
+    uint32_t pll_error;
+
+    uint32_t clock_source;
+    uint32_t clock_divider;
+    uint32_t clock_gate;
+
+    uint32_t voltage_target;
+    uint32_t voltage_actual;
+
+    uint32_t temperature;
+
+    uint64_t frequency;
+
+} sim_trace_snapshot_t;
+
+static sim_trace_snapshot_t g_previous_snapshot;
+
 static sim_temp_t g_temp;
 static sim_clk_t g_clk;
 static sim_pll_t g_pll;
@@ -54,6 +77,45 @@ static sim_pmic_t g_pmic;
 
 static uint32_t g_safety_violations;
 static bool g_inject_mux_failure;
+
+static uint64_t sim_trace_frequency(void)
+{
+    uint64_t frequency;
+
+    uint32_t divider =
+        g_clk.divider & CLK_DIV_MASK;
+
+    if (((g_clk.gate & CLK_GATE_ENABLE)
+         == 0U) ||
+        (divider == 0U))
+    {
+        return 0U;
+    }
+
+    if ((g_clk.mux & CLK_MUX_MASK)
+        == CLK_MUX_OSC)
+    {
+        frequency = PLL_REF_FREQ_HZ;
+    }
+    else
+    {
+        if (((g_pll.ctrl & PLL_CTRL_ENABLE)
+             == 0U) ||
+            ((g_pll.status & PLL_STATUS_LOCK)
+             == 0U) ||
+            ((g_pll.error & PLL_ERROR_FAULT)
+             != 0U))
+        {
+            return 0U;
+        }
+
+        frequency =
+            (uint64_t)PLL_REF_FREQ_HZ *
+            (g_pll.config & PLL_CONFIG_MULT);
+    }
+
+    return frequency / divider;
+}
 
 static void sim_check_safety(void)
 {
@@ -127,6 +189,120 @@ static void sim_check_safety(void)
     }
 }
 
+static sim_trace_snapshot_t sim_capture_snapshot(void)
+{
+    const sim_trace_snapshot_t snapshot =
+    {
+        .pll_enable =
+            g_pll.ctrl & PLL_CTRL_ENABLE,
+
+        .pll_lock =
+            g_pll.status & PLL_STATUS_LOCK,
+
+        .pll_config =
+            g_pll.config & PLL_CONFIG_MULT,
+
+        .pll_error = g_pll.error,
+
+        .clock_source =
+            g_clk.mux & CLK_MUX_MASK,
+
+        .clock_divider =
+            g_clk.divider & CLK_DIV_MASK,
+
+        .clock_gate =
+            g_clk.gate & CLK_GATE_ENABLE,
+
+        .voltage_target =
+            g_pmic.target_mv,
+
+        .voltage_actual =
+            g_pmic.actual_mv,
+
+        .temperature =
+            g_temp.temperature_mc,
+
+        .frequency =
+            sim_trace_frequency()
+    };
+
+    return snapshot;
+}
+
+static void sim_trace_change(
+    trace_event_id_t event,
+    uint64_t previous,
+    uint64_t current)
+{
+    if (previous != current)
+    {
+        (void)trace_record(event, current);
+    }
+}
+
+static void sim_trace_update(void)
+{
+    const sim_trace_snapshot_t current =
+        sim_capture_snapshot();
+
+    sim_trace_change(
+        TRACE_PLL_ENABLE,
+        g_previous_snapshot.pll_enable,
+        current.pll_enable);
+
+    sim_trace_change(
+        TRACE_PLL_LOCK,
+        g_previous_snapshot.pll_lock,
+        current.pll_lock);
+
+    sim_trace_change(
+        TRACE_PLL_CONFIG,
+        g_previous_snapshot.pll_config,
+        current.pll_config);
+
+    sim_trace_change(
+        TRACE_PLL_ERROR,
+        g_previous_snapshot.pll_error,
+        current.pll_error);
+
+    sim_trace_change(
+        TRACE_CLOCK_SOURCE,
+        g_previous_snapshot.clock_source,
+        current.clock_source);
+
+    sim_trace_change(
+        TRACE_CLOCK_DIVIDER,
+        g_previous_snapshot.clock_divider,
+        current.clock_divider);
+
+    sim_trace_change(
+        TRACE_CLOCK_GATE,
+        g_previous_snapshot.clock_gate,
+        current.clock_gate);
+
+    sim_trace_change(
+        TRACE_VOLTAGE_TARGET,
+        g_previous_snapshot.voltage_target,
+        current.voltage_target);
+
+    sim_trace_change(
+        TRACE_VOLTAGE_ACTUAL,
+        g_previous_snapshot.voltage_actual,
+        current.voltage_actual);
+
+    sim_trace_change(
+        TRACE_TEMPERATURE,
+        g_previous_snapshot.temperature,
+        current.temperature);
+
+    sim_trace_change(
+        TRACE_FREQUENCY,
+        g_previous_snapshot.frequency,
+        current.frequency);
+
+    g_previous_snapshot = current;
+}
+
 uint32_t sim_hw_get_safety_violations(void)
 {
     return g_safety_violations;
@@ -153,7 +329,9 @@ void sim_hw_reset(void)
     g_temp.temperature_mc = TEMP_BOOT_MC;
 
     g_temp.status = TEMP_STATUS_VALID;
+    trace_reset();
 
+    g_previous_snapshot = sim_capture_snapshot();
 }
 
 void sim_hw_tick(void)
@@ -288,6 +466,7 @@ uint32_t sim_hw_read32(uintptr_t address)
             break;
     }
     sim_check_safety();
+    sim_trace_update();
     return value;
 }
 
@@ -373,6 +552,7 @@ void sim_hw_write32(uintptr_t address, uint32_t value)
             break;
     }
     sim_check_safety();
+    sim_trace_update();
 }
 
 void sim_hw_inject_pll_fault(bool enable)
@@ -403,6 +583,7 @@ void sim_hw_set_temperature_mc(
     uint32_t temperature_mc)
 {
     g_temp.temperature_mc = temperature_mc;
+    sim_trace_update();
 }
 
 void sim_hw_inject_temp_fault(bool enable)

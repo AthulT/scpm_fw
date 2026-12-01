@@ -8,6 +8,7 @@
 #include "dvfs_mgr.h"
 #include "safety_mgr.h"
 #include "thermal_mgr.h"
+#include "trace.h"
 
 static uint32_t g_request_id = 1U;
 
@@ -44,6 +45,40 @@ static ipc_status_t send_request(
            response.data);
 
     return status;
+}
+
+static void print_trace(void)
+{
+    trace_entry_t entry;
+
+    size_t i;
+
+    printf("\n=== Hardware Event Trace ===\n");
+
+    printf("%-6s %-22s %s\n",
+           "SEQ", "EVENT", "VALUE");
+
+    for (i = 0U;
+         i < trace_get_count();
+         i++)
+    {
+        if (trace_get_entry(i, &entry))
+        {
+            printf(
+                "%-6" PRIu32
+                " %-22s %" PRIu64 "\n",
+                entry.sequence,
+                trace_event_name(entry.event),
+                entry.value);
+        }
+    }
+
+    printf("\nTrace entries : %zu\n",
+           trace_get_count());
+
+    printf("Overflow      : %s\n",
+           trace_has_overflow()
+           ? "YES" : "NO");
 }
 
 int main(void)
@@ -110,6 +145,7 @@ int main(void)
         return EXIT_FAILURE;
     }
 
+    print_trace();
     return (safety_get_state() == SYS_STATE_SAFE)
            ? EXIT_SUCCESS : EXIT_FAILURE;
 }
